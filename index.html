@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>ACT Travels | Passenger Portal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .dropdown:hover .dropdown-menu { display: block; }
+        .hero-bg { background-image: linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.6)), url('https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=1200'); }
+        .seat { width: 35px; height: 35px; border: 2px solid #ddd; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: bold; }
+        .seat.selected { background-color: #10b981; color: white; border-color: #059669; }
+        @media print { .no-print { display: none; } }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <header class="bg-white px-8 py-4 flex justify-between items-center shadow-md no-print">
+        <div class="flex items-center gap-6">
+            <div class="text-2xl font-bold text-blue-900 italic">ACT <span class="text-yellow-500">Travels</span></div>
+            <div id="clock" class="text-sm font-mono bg-blue-50 text-blue-800 px-4 py-1 rounded-full border border-blue-200">00:00:00</div>
+        </div>
+        <div class="flex gap-4">
+            <button onclick="openAuth('Login')" class="text-gray-600 font-bold">Login</button>
+            <button onclick="openAuth('Signup')" class="bg-red-500 text-white px-6 py-2 rounded font-bold">Signup</button>
+        </div>
+    </header>
+
+    <div class="h-[350px] hero-bg flex flex-col items-center justify-center text-white px-4 no-print">
+        <div class="bg-white rounded-xl shadow-2xl flex flex-col md:flex-row items-center p-3 text-gray-800 gap-3">
+            <div class="p-2 w-64">
+                <label class="text-[10px] font-bold text-gray-400">FROM</label>
+                <select id="origin" class="w-full text-lg font-bold text-blue-900 outline-none">
+                    <option>NIZAMABAD</option><option>WARANGAL</option><option>KARIMNAGAR</option>
+                </select>
+            </div>
+            <button onclick="swapLoc()" class="bg-gray-100 p-4 rounded-full text-blue-900">⇄</button>
+            <div class="p-2 w-64">
+                <label class="text-[10px] font-bold text-gray-400">TO</label>
+                <select id="dest" class="w-full text-lg font-bold text-blue-900 outline-none"><option>HYDERABAD</option></select>
+            </div>
+            <button onclick="fetchBuses()" class="bg-teal-600 text-white px-12 h-16 font-black text-xl rounded">SEARCH</button>
+        </div>
+    </div>
+
+    <main id="appContent" class="max-w-6xl mx-auto py-10 px-4"></main>
+
+    <div id="modal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center z-[100] p-4 no-print">
+        <div id="modalBody" class="bg-white p-8 rounded-2xl max-w-lg w-full relative shadow-2xl border-t-8 border-yellow-500">
+            <button onclick="closeModal()" class="absolute top-4 right-4 text-2xl">✕</button>
+            <div id="modalInner"></div>
+        </div>
+    </div>
+
+    <script>
+        // 1. Live Clock
+        setInterval(() => { document.getElementById('clock').innerText = new Date().toLocaleTimeString(); }, 1000);
+
+        // 2. Swap Cities
+        function swapLoc() {
+            let o = document.getElementById('origin'), d = document.getElementById('dest');
+            [o.value, d.value] = [d.value, o.value];
+        }
+
+        // 3. Connect to Port 3000 Backend
+        async function fetchBuses() {
+            const from = document.getElementById('origin').value;
+            const to = document.getElementById('dest').value;
+            const content = document.getElementById('appContent');
+            content.innerHTML = `<p class="text-center font-bold">Connecting to ACT Server...</p>`;
+
+            try {
+                // Ensure this points to the backend port 3000
+                const res = await fetch(`http://localhost:3000/api/search?from=${from}&to=${to}`);
+                const data = await res.json();
+                
+                content.innerHTML = data.length ? data.map(b => `
+                    <div class="bg-white p-6 rounded-xl shadow-md border-l-8 border-teal-500 mb-4 flex justify-between items-center">
+                        <div><h3 class="text-xl font-black text-blue-900">${b.busType}</h3><p class="text-gray-500">Departure: ${b.timing} | <span class="text-red-500 font-bold">Delay: ${b.delay}</span></p></div>
+                        <div class="text-right"><p class="text-3xl font-bold">₹${b.fare}</p><button onclick="openSeats(${b.fare})" class="bg-blue-900 text-white px-8 py-2 rounded mt-2 font-bold">BOOK</button></div>
+                    </div>`).join('') : `<p class="text-center py-10 text-gray-500">No buses found for this route today.</p>`;
+            } catch (e) { 
+                content.innerHTML = `<p class="text-red-500 text-center">Backend Error: Make sure "node server.js" is running in the terminal!</p>`; 
+            }
+        }
+
+        function openSeats(fare) {
+            document.getElementById('modal').classList.remove('hidden');
+            document.getElementById('modalInner').innerHTML = `
+                <h2 class="text-2xl font-bold mb-4">Select Seat</h2>
+                <div class="grid grid-cols-4 gap-4 mb-8">
+                    ${Array.from({length: 12}, (_, i) => `<div onclick="this.classList.toggle('selected')" class="seat">S${i+1}</div>`).join('')}
+                </div>
+                <button onclick="pay(${fare})" class="w-full bg-teal-600 text-white py-3 rounded font-bold">PROCEED</button>`;
+        }
+
+        function pay(fare) {
+            document.getElementById('modalInner').innerHTML = `
+                <h2 class="text-xl font-bold mb-4 text-center">Scan QR to Pay: ₹${fare}</h2>
+                <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=ACTPAY" class="mx-auto mb-4 border">
+                <button onclick="done()" class="w-full bg-blue-900 text-white py-3 rounded font-bold">GET TICKET</button>`;
+        }
+
+        function done() {
+            document.getElementById('modalInner').innerHTML = `
+                <div class="text-center">
+                    <h2 class="text-2xl font-bold text-green-600">Confirmed!</h2>
+                    <div class="bg-gray-50 p-4 rounded text-left my-4"><p><b>PNR:</b> ACT${Math.floor(Math.random()*100000)}</p></div>
+                    <button onclick="window.print()" class="w-full bg-blue-900 text-white py-3 rounded no-print">DOWNLOAD PDF</button>
+                </div>`;
+        }
+
+        function openAuth(type) {
+            document.getElementById('modal').classList.remove('hidden');
+            document.getElementById('modalInner').innerHTML = `<h2 class="text-2xl font-bold mb-6">${type}</h2><input type="text" placeholder="User" class="w-full p-4 border rounded mb-3"><button onclick="closeModal()" class="w-full bg-red-500 text-white py-4 rounded font-bold uppercase">${type}</button>`;
+        }
+        function closeModal() { document.getElementById('modal').classList.add('hidden'); }
+    </script>
+</body>
+</html>
